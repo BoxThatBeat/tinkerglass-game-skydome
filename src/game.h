@@ -21,6 +21,7 @@ enum { GAME_NONE, GAME_HIT, GAME_FINISHED };
 typedef struct {
     uint32_t rng;
     int total, aim_deg10, hold_ms;
+    float el_min, el_max;           /* where targets go; GAME_EL_* unless set after game_init */
     int state, hits, held_ms;
     dome_dir target;
     uint64_t start_ms, last_ms, done_ms;

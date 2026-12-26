@@ -3,24 +3,29 @@
   "sdk": "^1.0.0",
   "id": "boxthatbeat_skydome",
   "name": "Sky Dome",
-  "version": "0.1.0",
-  "summary": "An aiming game: targets fixed in the sky around you, found by turning towards them.",
-  "description": "Draws one target at a time at a fixed direction in the sky and scores how fast you point at ten of them. The targets are infinitely far away, so only attitude is needed to place them. This first version takes the attitude from the goggles' own head tracker (no aircraft needed): you aim by turning your head. A later version is meant to take it from the aircraft.",
+  "version": "0.2.0",
+  "summary": "An aiming game: targets fixed in the sky, found by turning your head or your aircraft towards them.",
+  "description": "Draws one target at a time at a fixed direction in the sky and scores how fast you point at ten of them. The targets are infinitely far away, so only attitude is needed to place them. The attitude is the goggles' own head tracker's (no aircraft needed: you aim by turning your head), or the aircraft's, read off its Betaflight OSD: put the numerical heading, the roll angle and the pitch angle on it.",
   "license": "AGPL-3.0-or-later",
   "platforms": { "zv902": "1.0.1600" },
   "default": false,
   "maturity": "alpha",
   "requires": { "core.hub": "^1.0.0", "core.display": "^1.0.0" },
-  "capabilities": ["the head tracker, through the hub", "the overlay card over the picture (one mod at a time: not together with Analog's reception HUD)", "a process of its own while the game is on"],
+  "capabilities": ["the head tracker, through the hub", "code inside the goggles' UI that reads the OSD's numbers off its picture while the game is on (it changes nothing there)", "the overlay card over the picture (one mod at a time: not together with Analog's reception HUD)", "a process of its own while the game is on"],
   "build": {
+    "preload": { "src": ["preload/*.c", "osd/*.c"], "include": ["osd", "src"] },
     "bins": { "skydome": { "src": ["src/*.c"], "libs": ["m"] } }
   },
   "menu": [
-    { "label": "Sky Dome", "subtitle": "Targets in the sky, aimed at by turning your head",
+    { "label": "Sky Dome", "subtitle": "Targets in the sky, aimed at with your head or your aircraft",
       "run": "skydome", "args": ["toggle"], "priority": 300, "kind": "toggle", "state": "boxthatbeat_skydome/skydome.pid" }
   ],
   "config": {
-    "fov": { "type": "int", "label": "Field of view", "default": 44, "min": 30, "max": 120, "step": 2, "unit": "°", "help": "Horizontal angle the screen covers. 44 suits the goggles' own display for head aiming." },
+    "source": { "type": "enum", "label": "Aim with", "default": "Head tracker", "options": ["Head tracker", "Aircraft"], "help": "Aircraft: a Betaflight OSD with the numerical heading, the roll angle and the pitch angle on it." },
+    "cam_angle": { "type": "int", "label": "Camera angle", "default": 20, "min": 0, "max": 60, "step": 1, "unit": "°", "help": "How far the aircraft's camera is tilted up." },
+    "cam_fov": { "type": "int", "label": "Camera field of view", "default": 94, "min": 60, "max": 170, "step": 2, "unit": "°", "help": "Horizontal angle the aircraft's picture covers." },
+    "picture": { "type": "enum", "label": "Aircraft picture", "default": "4:3", "options": ["4:3", "16:9"] },
+    "fov": { "type": "int", "label": "Head field of view", "default": 44, "min": 30, "max": 120, "step": 2, "unit": "°", "help": "Horizontal angle the screen covers. 44 suits the goggles' own display for head aiming." },
     "targets": { "type": "int", "label": "Targets per round", "default": 10, "min": 5, "max": 30, "step": 5 },
     "aim": { "type": "enum", "label": "Target size", "default": "Normal", "options": ["Large", "Normal", "Small"] },
     "hold": { "type": "enum", "label": "Hold time", "default": "Normal", "options": ["Short", "Normal", "Long"] }

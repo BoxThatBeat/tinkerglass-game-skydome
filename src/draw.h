@@ -19,6 +19,7 @@ typedef struct {
 } sky_canvas;
 
 typedef struct {
+    int hidden;                     /* nothing: there is no attitude to place anything by */
     int done;                       /* the result of a round instead of a target */
     dome_proj target;
     float ring_px;                  /* the ring is as wide as the aim allows: the centre inside it is a hold */

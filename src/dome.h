@@ -7,7 +7,10 @@
 typedef struct { float yaw, pitch, roll; } dome_att;
 /* Degrees: az + right of the reference yaw, el + above the horizon. */
 typedef struct { float az, el; } dome_dir;
-typedef struct { int w, h; float focal; } dome_cam;
+/* tilt: degrees the camera's axis lies above the attitude's (an aircraft's camera is mounted tilted up).
+ * fisheye: the angle off the axis grows evenly with the distance from the centre, as a wide-angle camera's
+ * picture roughly does; focal is then pixels per radian. */
+typedef struct { int w, h; float focal, tilt; int fisheye; } dome_cam;
 
 typedef struct {
     int front;          /* 1: before the camera, x and y are its pixel (may lie outside the screen) */
@@ -17,6 +20,10 @@ typedef struct {
 } dome_proj;
 
 dome_cam dome_camera(int w, int h, float hfov_deg);
+/* A wide-angle camera whose picture is picture_w pixels wide in the middle of the screen and covers hfov_deg. */
+dome_cam dome_camera_wide(int w, int h, int picture_w, float hfov_deg, float tilt_deg);
+/* Where the camera's axis points. */
+dome_dir dome_view(const dome_cam *c, const dome_att *a);
 void dome_project(const dome_cam *c, const dome_att *a, dome_dir d, dome_proj *out);
 /* Angle between two directions, 0..180. */
 float dome_angle(dome_dir a, dome_dir b);

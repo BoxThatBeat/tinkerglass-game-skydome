@@ -8,9 +8,12 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "att.h"
 #include "dome.h"
 #include "draw.h"
+#include "drone.h"
 #include "game.h"
+#include "osd.h"
 #include "overlay.h"
 
 static int g_fail;
@@ -177,12 +180,121 @@ static void test_frames(const char *tmp, const char *shots) {
     free(c.px);
 }
 
+/* The camera of an aircraft: tilted up, wide-angle. */
+static void test_camera(void) {
+    const dome_cam cam = dome_camera_wide(W, H, 1440, 90.f, 20.f);
+    dome_proj p;
+    dome_dir v = dome_view(&cam, &(dome_att){ 0, 0, 0 });
+    CHECK(NEAR(v.az, 0, .01f) && NEAR(v.el, 20, .01f), "level: the camera looks up by its tilt (%f,%f)", v.az, v.el);
+    v = dome_view(&cam, &(dome_att){ 0, 0, 90 });
+    CHECK(NEAR(v.az, 20, .01f) && NEAR(v.el, 0, .01f), "right side down: the tilt points right (%f,%f)", v.az, v.el);
+    const dome_att a = { 33, -12, 41 };
+    dome_project(&cam, &a, dome_view(&cam, &a), &p);
+    CHECK(p.front && NEAR(p.x, W / 2, .05f) && NEAR(p.y, H / 2, .05f), "what the camera looks at is the centre (%f,%f)", p.x, p.y);
+    dome_project(&cam, &(dome_att){ 0, -20, 0 }, (dome_dir){ 45, 0 }, &p);
+    CHECK(NEAR(p.x, W / 2 + 720, 1.f) && NEAR(p.y, H / 2, 1.f), "half the field of view: the picture's edge (%f,%f)", p.x, p.y);
+    CHECK(NEAR(dome_radius_px(&cam, 45.f), 720, .5f), "radius");
+}
+
+/* The game's side of the aircraft's attitude, with this test as the reader. */
+static void test_drone(const char *dir) {
+    char run[300];                  /* test_frames set TG_RUN_ROOT to <dir>/run */
+    snprintf(run, sizeof run, "%s/run/boxthatbeat_skydome", dir);
+    mkdir(run, 0755);
+    sky_drone d;
+    volatile sig_atomic_t stop = 0;
+    CHECK(drone_open(&d, &stop) == 0, "open");
+    if (!d.rec) return;
+    dome_att a;
+    const char *why;
+    CHECK(!drone_read(&d, 1000, &a, &why) && !why, "nothing before the reader");
+    d.rec->state = SKY_ATT_SEARCH;
+    snprintf(d.rec->missing, sizeof d.rec->missing, "roll angle");
+    CHECK(!drone_read(&d, 1000, &a, &why) && why && !strcmp(why, "roll angle"), "says what is missing");
+    *d.rec = (sky_att_rec){ .magic = SKY_ATT_MAGIC, .state = SKY_ATT_READ, .heading = 350, .roll10 = 1118, .pitch10 = -639,
+                            .seen_ms = 1000, .changed_ms = 1000 };
+    CHECK(drone_read(&d, 1000, &a, &why) && NEAR(a.yaw, -10, .01f) && NEAR(a.pitch, 63.9f, .01f) && NEAR(a.roll, 111.8f, .01f),
+          "Betaflight's signs: nose up is negative there (%f %f %f)", a.yaw, a.pitch, a.roll);
+    /* turning right through north at 100 degrees a second: carried on between the OSD's frames, then held */
+    d.rec->heading = 0;
+    d.rec->seen_ms = d.rec->changed_ms = 1100;
+    CHECK(drone_read(&d, 1100, &a, NULL) && NEAR(a.yaw, 0, .01f), "a new number is taken as it is: %f", a.yaw);
+    d.rec->seen_ms = 1150;
+    CHECK(drone_read(&d, 1150, &a, NULL) && a.yaw > 2.f && a.yaw < 5.f, "carried on: %f", a.yaw);
+    d.rec->seen_ms = 1400;
+    CHECK(drone_read(&d, 1400, &a, NULL) && NEAR(a.yaw, 0, .01f), "the same number for long: it stopped (%f)", a.yaw);
+    CHECK(!drone_read(&d, 2000, &a, NULL), "stale");
+    drone_close(&d);
+}
+
+/* The OSD's characters, on the panel pictures in this repository (osd_*.png as raw BGRA: run.sh makes them
+ * where ImageMagick is). There the OSD lies over the video, which the UI's own picture does not have: a cell
+ * over a bright part of it cannot be read, and is not asked for. */
+static uint8_t *picture(const char *dir, const char *name) {
+    char path[400];
+    snprintf(path, sizeof path, "%s/%s.bgra", dir, name);
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    uint8_t *px = malloc((size_t)W * H * 4);
+    const size_t got = px ? fread(px, 4, (size_t)W * H, f) : 0;
+    fclose(f);
+    if (got != (size_t)W * H) { free(px); return NULL; }
+    return px;
+}
+
+static void grid_of(const uint8_t *px, char *grid) {
+    for (int r = 0; r < OSD_ROWS; r++)
+        for (int c = 0; c < OSD_COLS; c++)
+            grid[r * OSD_COLS + c] = (char)osd_cell(px + ((size_t)r * OSD_CELL_H * W + (size_t)(OSD_X0 + c * OSD_CELL_W)) * 4, W * 4);
+}
+
+static int test_osd(const char *dir) {
+    /* whole: no cell of the two angles lies over a bright part of the video */
+    static const struct { const char *name; int heading; const char *roll, *pitch; int whole; } want[] = {
+        { "osd_level", 0, "-00.", " 02.0", 0 },
+        { "osd_nose_up", 15, "-00.7", "-63.9", 1 },
+        { "osd_roll-right", 27, " 111", " 02.", 0 },
+        { "osd_turned", 359, "-00.9", " 03.2", 1 },
+    };
+    int seen = 0;
+    for (size_t i = 0; i < sizeof want / sizeof *want; i++) {
+        uint8_t *px = picture(dir, want[i].name);
+        if (!px) continue;
+        seen++;
+        static char grid[OSD_ROWS * OSD_COLS];
+        grid_of(px, grid);
+        free(px);
+        const char *row1 = grid + 1 * OSD_COLS, *row2 = grid + 2 * OSD_COLS, *row3 = grid + 3 * OSD_COLS;
+        CHECK(osd_heading(row1 + 2) == want[i].heading, "%s: heading %.3s", want[i].name, row1 + 2);
+        CHECK(row2[1] == OSD_ROLL && !strncmp(row2 + 2, want[i].roll, strlen(want[i].roll)), "%s: roll '%.7s'", want[i].name, row2 + 1);
+        CHECK(row3[1] == OSD_PITCH && !strncmp(row3 + 2, want[i].pitch, strlen(want[i].pitch)), "%s: pitch '%.7s'", want[i].name, row3 + 1);
+        osd_layout l;
+        const char *missing = "";
+        if (!want[i].whole) continue;
+        CHECK(osd_find(grid, &l, &missing) == 0 && l.heading.row == 1 && l.heading.col == 1 && l.roll.row == 2 && l.roll.col == 1 &&
+              l.pitch.row == 3 && l.pitch.col == 1, "%s: found where they are (missing: %s)", want[i].name, missing);
+        int t = 0;
+        CHECK(osd_angle(row3 + 2, &t) == 0 && t == (int)lroundf(strtof(want[i].pitch, NULL) * 10.f), "%s: pitch %d", want[i].name, t);
+    }
+    int t;
+    CHECK(osd_angle(" 111.8", &t) == 0 && t == 1118 && osd_angle("-111.8", &t) == 0 && t == -1118, "three digits");
+    CHECK(osd_angle("-00.6 ", &t) == 0 && t == -6 && osd_angle(" 02.0?", &t) == 0 && t == 20, "two digits");
+    CHECK(osd_angle("3.74? ", &t) < 0 && osd_angle(" 0.88 ", &t) < 0 && osd_angle(" 12 . ", &t) < 0, "other numbers are no angle");
+    CHECK(osd_heading("359") == 359 && osd_heading("360") < 0 && osd_heading("1 5") < 0, "heading");
+    return seen;
+}
+
 int main(int argc, char **argv) {
     char tmp[] = "/tmp/skydome-test-XXXXXX";
     if (!mkdtemp(tmp)) { perror("mkdtemp"); return 1; }
     test_projection();
     test_game();
     test_frames(tmp, argc > 1 ? argv[1] : NULL);
+    test_camera();
+    test_drone(tmp);
+    const char *pictures = getenv("SKY_OSD_PICTURES");
+    const int seen = test_osd(pictures ? pictures : "");
+    if (seen < 4) printf("OSD pictures: %d of 4 read (ImageMagick makes them in run.sh)\n", seen);
     char cmd[80];
     snprintf(cmd, sizeof cmd, "rm -rf %s", tmp);
     if (system(cmd)) g_fail++;

@@ -9,7 +9,7 @@ static float rnd(game_t *g, float lo, float hi) {
 static void place(game_t *g, dome_dir from) {
     dome_dir t = from;
     for (int i = 0; i < 32; i++) {
-        t = (dome_dir){ rnd(g, -GAME_AZ_SPAN, GAME_AZ_SPAN), rnd(g, GAME_EL_MIN, GAME_EL_MAX) };
+        t = (dome_dir){ rnd(g, -GAME_AZ_SPAN, GAME_AZ_SPAN), rnd(g, g->el_min, g->el_max) };
         if (dome_angle(t, from) >= GAME_MIN_APART) break;
     }
     g->target = t;
@@ -18,6 +18,7 @@ static void place(game_t *g, dome_dir from) {
 
 void game_init(game_t *g, uint32_t seed, int total, float aim_deg, int hold_ms) {
     *g = (game_t){ .rng = seed ? seed : 1, .total = total, .aim_deg10 = (int)(aim_deg * 10.f), .hold_ms = hold_ms,
+                   .el_min = GAME_EL_MIN, .el_max = GAME_EL_MAX,
                    .state = GAME_DONE };
 }
 

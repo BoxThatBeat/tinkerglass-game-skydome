@@ -128,7 +128,9 @@ int sky_draw(sky_canvas *c, const sky_scene *s, sky_rect *areas) {
     sky_rect now[SKY_RECTS] = { { 0 } };
     const float mx = (float)c->w / 2.f, my = (float)c->h / 2.f;
     char buf[24];
-    if (s->done) {
+    if (s->hidden) {
+        /* only the previous frame's clearing */
+    } else if (s->done) {
         tenths(buf, sizeof buf, s->time_ms);
         join(&now[0], text(c, mx, my - 80.f, 12, buf, s->new_best ? GREEN : WHITE));
         if (!s->new_best && s->best_ms) {
