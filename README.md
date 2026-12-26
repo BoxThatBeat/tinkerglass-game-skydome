@@ -59,11 +59,11 @@ Limits that follow from the OSD:
 
 - Head tracker: **run on a Goggles 3** (firmware 01.00.1600, as a `tg dev push`); it looked and
   played as intended. Memory and the UI's load were not measured.
-- Aircraft: **not yet run on goggles.** Host-tested: the characters are read correctly from four
-  panel pictures of a Meteor75 Pro's OSD (`osd_*.png`), the signs, the camera's tilt and the
-  wide-angle projection. Not checked on the goggles: that the UI's picture holds the OSD at the
-  same pixels and as white, opaque characters, as the panel pictures suggest; how much the
-  library's reads cost the UI; the field of view's default.
+- Aircraft: **run on a Goggles 3 with a Meteor75 Pro (O4), moved by hand**: the reader found the
+  OSD and the targets stayed in place as the aircraft turned and tilted. **Not yet flown.** Not
+  measured: how much the library's reads cost the UI, and whether the field of view's default
+  matches the picture away from the centre. Host tests cover the characters (four panel pictures,
+  `osd_*.png`), the signs, the camera's tilt and the wide-angle projection.
 - The overlay card has one writer: while Analog's reception HUD holds it, this waits.
 
 If the game shows nothing with "Aircraft" chosen, `tg logs --mod=boxthatbeat_skydome` says which
