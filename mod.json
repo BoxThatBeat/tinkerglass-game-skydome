@@ -1,0 +1,28 @@
+{
+  "schema": 3,
+  "sdk": "^1.0.0",
+  "id": "boxthatbeat_skydome",
+  "name": "Sky Dome",
+  "version": "0.1.0",
+  "summary": "An aiming game: targets fixed in the sky around you, found by turning towards them.",
+  "description": "Draws one target at a time at a fixed direction in the sky and scores how fast you point at ten of them. The targets are infinitely far away, so only attitude is needed to place them. This first version takes the attitude from the goggles' own head tracker (no aircraft needed): you aim by turning your head. A later version is meant to take it from the aircraft.",
+  "license": "AGPL-3.0-or-later",
+  "platforms": { "zv902": "1.0.1600" },
+  "default": false,
+  "maturity": "alpha",
+  "requires": { "core.hub": "^1.0.0", "core.display": "^1.0.0" },
+  "capabilities": ["the head tracker, through the hub", "the overlay card over the picture (one mod at a time: not together with Analog's reception HUD)", "a process of its own while the game is on"],
+  "build": {
+    "bins": { "skydome": { "src": ["src/*.c"], "libs": ["m"] } }
+  },
+  "menu": [
+    { "label": "Sky Dome", "subtitle": "Targets in the sky, aimed at by turning your head",
+      "run": "skydome", "args": ["toggle"], "priority": 300, "kind": "toggle", "state": "boxthatbeat_skydome/skydome.pid" }
+  ],
+  "config": {
+    "fov": { "type": "int", "label": "Field of view", "default": 44, "min": 30, "max": 120, "step": 2, "unit": "°", "help": "Horizontal angle the screen covers. 44 suits the goggles' own display for head aiming." },
+    "targets": { "type": "int", "label": "Targets per round", "default": 10, "min": 5, "max": 30, "step": 5 },
+    "aim": { "type": "enum", "label": "Target size", "default": "Normal", "options": ["Large", "Normal", "Small"] },
+    "hold": { "type": "enum", "label": "Hold time", "default": "Normal", "options": ["Short", "Normal", "Long"] }
+  }
+}
